@@ -53,3 +53,29 @@ describe("alignment", () => {
   it("counts extra characters separately", () =>
     expect(alignText("CAT", "CAAT").extra).toBe(1));
 });
+
+it("cues full letter and word gaps independently of early recognition", () => {
+  const d = new TimingDecoder(20);
+  const cues: string[] = [];
+  d.onCue = (c) => cues.push(c);
+  d.feed(true, 10);
+  d.feed(false, 70);
+  d.feed(false, 249);
+  expect(cues).toEqual(["sending", "waiting"]);
+  d.feed(false, 250);
+  d.feed(false, 489);
+  expect(cues.at(-1)).toBe("letter");
+  d.feed(false, 490);
+  expect(cues.at(-1)).toBe("word");
+  d.feed(true, 510);
+  expect(cues.at(-1)).toBe("sending");
+});
+it("keeps live feedback on the first matching letter", () => {
+  expect(alignText("PIP", "P", true).items.map((x) => x.expected)).toEqual([
+    "P",
+  ]);
+  expect(alignText("POINT", "PX", true).items.map((x) => x.kind)).toEqual([
+    "correct",
+    "incorrect",
+  ]);
+});

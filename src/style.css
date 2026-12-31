@@ -1265,8 +1265,24 @@ small {
   border-radius: 4px;
   transition: background 0.2s;
 }
+.target-display {
+  column-gap: 0.55em;
+  row-gap: 0.35em;
+}
+.target-word {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  border-radius: 7px;
+}
+.target-word.word-ready {
+  outline: 2px solid var(--cyan);
+  outline-offset: 4px;
+  background: #48dbef16;
+}
 .target-display span.current {
-  background: #3a5975;
+  outline: 2px solid var(--cyan);
+  background: #1e6075;
   color: #fff;
   box-shadow: 0 0 17px #53d9e54f;
 }

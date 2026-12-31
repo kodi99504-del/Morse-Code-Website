@@ -72,7 +72,16 @@ export type Measurement = {
   quality: number;
   waveform?: number[];
 };
+export type KeyCue = "sending" | "waiting" | "letter" | "word";
 export class TimingDecoder {
+  onCue: (cue: KeyCue) => void = () => {};
+  private cue: KeyCue = "letter";
+  private setCue(value: KeyCue) {
+    if (value !== this.cue) {
+      this.cue = value;
+      this.onCue(value);
+    }
+  }
   wpm: number;
   tolerance: number;
   farnsworth: number;
@@ -130,10 +139,12 @@ export class TimingDecoder {
         this.closeGap(at, dot, true);
         this.edgeAt = at;
         this.down = true;
+        this.setCue("sending");
       } else {
         const duration = at - this.edgeAt;
         this.down = false;
         this.edgeAt = at;
+        this.setCue("waiting");
         if (duration < dot * 0.28) return;
         const symbol = duration < dot * (2 + this.tolerance * 0.55) ? "." : "-";
         this.pending += symbol;
@@ -194,6 +205,16 @@ export class TimingDecoder {
       this.emittedSpace = true;
       this.onEvent({ kind: "space", value: " ", at, duration: gap });
     }
+    // Recognition tolerates short gaps. Coach the full standard interval.
+    if (!rising && !this.pending) {
+      if (this.emittedSpace && gap >= 7 * dot * spacing * this.wordSpacing)
+        this.setCue("word");
+      else if (
+        !this.emittedSpace &&
+        gap >= 3 * dot * spacing * this.charSpacing
+      )
+        this.setCue("letter");
+    }
   }
   private emitChar(at: number) {
     const raw = this.pending;
@@ -214,7 +235,11 @@ export type Alignment = {
     kind: "correct" | "incorrect" | "missing" | "extra";
   }[];
 };
-export function alignText(expected: string, actual: string): Alignment {
+export function alignText(
+  expected: string,
+  actual: string,
+  live = false,
+): Alignment {
   const a = expected.toUpperCase(),
     b = actual.toUpperCase(),
     n = a.length,
@@ -230,7 +255,13 @@ export function alignText(expected: string, actual: string): Alignment {
         d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
       );
   const items: Alignment["items"] = [];
-  let i = n,
+  // During transmission, align only to the closest completed prefix.
+  let end = n;
+  if (live) {
+    end = Math.min(m, n);
+    for (let k = 0; k <= n; k++) if (d[k][m] < d[end][m]) end = k;
+  }
+  let i = end,
     j = m;
   while (i || j) {
     if (
@@ -254,7 +285,10 @@ export function alignText(expected: string, actual: string): Alignment {
     missing = items.filter((x) => x.kind === "missing").length,
     extra = items.filter((x) => x.kind === "extra").length;
   return {
-    accuracy: Math.max(0, Math.round((1 - d[n][m] / Math.max(n, m, 1)) * 100)),
+    accuracy: Math.max(
+      0,
+      Math.round((1 - d[end][m] / Math.max(end, m, 1)) * 100),
+    ),
     correct,
     incorrect,
     missing,

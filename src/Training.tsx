@@ -18,6 +18,7 @@ import {
   alignText,
   MORSE,
   type DecodeEvent,
+  type KeyCue,
   type Measurement,
 } from "./lib/morse";
 import { getRecording, saveRecording } from "./lib/storage";
@@ -59,6 +60,7 @@ export default function Training({
   questsReady,
 }: Props) {
   const [starting, setStarting] = useState(false);
+  const [cue, setCue] = useState<KeyCue>("letter");
   const targetRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<"idle" | "listening" | "finished">(
       "idle",
@@ -161,6 +163,7 @@ export default function Training({
     }
   };
   const startListening = async (source = input) => {
+    setCue("letter");
     setError("");
     setDecoded("");
     decodedRef.current = "";
@@ -179,6 +182,7 @@ export default function Training({
           setError(message);
           mic.current = null;
         };
+        instance.decoder.onCue = setCue;
         instance.onEvent = event;
         instance.onMeasure = (m) => setMeasure(m);
         instance.onRecording = async (b) => {
@@ -213,6 +217,7 @@ export default function Training({
         settings.charSpacing,
         settings.wordSpacing,
       );
+      d.onCue = setCue;
       d.onEvent = event;
       keyboard.current = d;
     }
@@ -455,16 +460,19 @@ export default function Training({
   finishRef.current = () => {
     void finish();
   };
+  const live = status === "listening";
+  const al = alignText(target, live ? decoded.trimEnd() : decoded, live),
+    aligned = al.items.filter((x) => x.expected);
+  const boundary = target[aligned.length] === " ";
+  const nextIndex = boundary ? aligned.length + 1 : aligned.length;
+  const ready = live && (cue === "word" || (!boundary && cue === "letter"));
+  const wordReady = ready && boundary;
   useEffect(() => {
-    targetRef.current?.querySelector(".current")?.scrollIntoView({
-      block: "nearest",
-      inline: "nearest",
-      behavior: "smooth",
-    });
-  }, [decoded.length]);
-  const al = alignText(target, decoded),
-    aligned = al.items.filter((x) => x.expected),
-    progress = al.items.filter((x) => x.kind === "correct").length,
+    targetRef.current
+      ?.querySelector(".current")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [ready, nextIndex]);
+  const progress = al.items.filter((x) => x.kind === "correct").length,
     wordCount = target.trim().split(/\s+/).length,
     wordsDone = decoded
       .trim()
@@ -576,22 +584,34 @@ export default function Training({
           ref={targetRef}
           aria-label={`Target: ${target}`}
         >
-          {target.split("").map((c, i) => (
-            <span
-              key={i}
-              className={
-                aligned[i]?.kind === "correct"
-                  ? "correct"
-                  : aligned[i]?.kind === "incorrect"
-                    ? "incorrect"
-                    : i === progress
-                      ? "current"
-                      : ""
-              }
-            >
-              {c === " " ? "\u00a0" : c}
-            </span>
-          ))}
+          {Array.from(target.matchAll(/\S+/g), (match) => {
+            const start = match.index!;
+            return (
+              <div
+                key={start}
+                className={
+                  "target-word" +
+                  (wordReady && start === nextIndex ? " word-ready" : "")
+                }
+              >
+                {match[0].split("").map((c, j) => {
+                  const i = start + j;
+                  return (
+                    <span
+                      key={j}
+                      className={
+                        ready && i === nextIndex
+                          ? "current"
+                          : aligned[i]?.kind || ""
+                      }
+                    >
+                      {c}
+                    </span>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       )}
       <div className="decode-panel card">
@@ -679,10 +699,9 @@ export default function Training({
       <div className="live-rewards">
         <span>ϟ {liveCombo} COMBO</span>
         <span>+{progress * 2} XP EARNING</span>
-        {settings.hints && target[decoded.length] && (
+        {settings.hints && target[nextIndex] && (
           <span>
-            HINT {target[decoded.length]} ={" "}
-            {MORSE[target[decoded.length]] || "SPACE"}
+            HINT {target[nextIndex]} = {MORSE[target[nextIndex]] || "SPACE"}
           </span>
         )}
       </div>
