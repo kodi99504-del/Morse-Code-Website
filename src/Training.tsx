@@ -58,6 +58,7 @@ export default function Training({
   bestWpm,
   questsReady,
 }: Props) {
+  const [starting, setStarting] = useState(false);
   const targetRef = useRef<HTMLDivElement | null>(null);
   const [status, setStatus] = useState<"idle" | "listening" | "finished">(
       "idle",
@@ -170,7 +171,14 @@ export default function Training({
     start.current = performance.now();
     if (source === "microphone") {
       try {
+        setStarting(true);
         const instance = new MicrophoneDecoder(settings);
+        instance.onError = (message) => {
+          statusRef.current = "idle";
+          setStatus("idle");
+          setError(message);
+          mic.current = null;
+        };
         instance.onEvent = event;
         instance.onMeasure = (m) => setMeasure(m);
         instance.onRecording = async (b) => {
@@ -182,9 +190,19 @@ export default function Training({
         if (settings.storeRecordings) recordingId.current = crypto.randomUUID();
         mic.current = instance;
         await instance.start();
+        if (mic.current !== instance) return;
+        start.current = performance.now();
+        if (!instance.recorder) {
+          recordingId.current = undefined;
+          setError(
+            "Listening without recording. This browser could not start the recorder.",
+          );
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
         return;
+      } finally {
+        setStarting(false);
       }
     } else {
       const d = new TimingDecoder(
@@ -536,7 +554,12 @@ export default function Training({
           </h2>
         </div>
         <div className={`live-badge ${status === "listening" ? "active" : ""}`}>
-          <span /> {status === "listening" ? "RECORDING" : "STANDBY"}
+          <span />{" "}
+          {status === "listening"
+            ? mic.current?.recorder?.state === "recording"
+              ? "RECORDING"
+              : "LISTENING"
+            : "STANDBY"}
         </div>
       </div>
       {bossPhase && (
@@ -611,7 +634,7 @@ export default function Training({
         </div>
         <div className="signal-caption">
           {measure
-            ? `${Math.round(measure.frequency)} Hz · Signal ${Math.round(measure.strength * 1000)} · Noise ${Math.round(measure.noise * 1000)} · ${quality < 2 ? "Weak signal" : "Signal detected"}`
+            ? `${Math.round(measure.frequency)} Hz · Signal ${Math.round(measure.strength * 1000)} · Noise ${Math.round(measure.noise * 1000)} · ${measure.active ? "Tone detected" : "Waiting for tone"}`
             : "Microphone signal appears here"}
         </div>
       </div>
@@ -671,6 +694,8 @@ export default function Training({
       )}
       {status === "listening" &&
         input === "microphone" &&
+        !decoded &&
+        !raw &&
         quality < 1.4 &&
         seconds > 2 && (
           <div className="alert subtle">
@@ -684,15 +709,20 @@ export default function Training({
           className="select"
           value={input}
           onChange={(e) => setInput(e.target.value as typeof input)}
-          disabled={status === "listening"}
+          disabled={starting || status === "listening"}
         >
           <option value="microphone">Microphone paddle</option>
           <option value="keyboard">Keyboard key</option>
           <option value="touch">Touch paddle</option>
         </select>
         {status === "idle" ? (
-          <button className="btn primary" onClick={() => startListening()}>
-            <Mic size={17} /> Start listening
+          <button
+            className="btn primary"
+            disabled={starting}
+            onClick={() => startListening()}
+          >
+            <Mic size={17} />{" "}
+            {starting ? "Starting microphone…" : "Start listening"}
           </button>
         ) : status === "listening" ? (
           <button className="btn primary" onClick={finish}>

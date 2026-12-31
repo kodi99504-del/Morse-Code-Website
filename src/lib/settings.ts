@@ -21,7 +21,7 @@ export const defaults: Settings = {
   frequency: 650,
   autoFrequency: true,
   sensitivity: 2,
-  noiseThreshold: 0.008,
+  noiseThreshold: 0.002,
   wpm: 20,
   autoWpm: false,
   tolerance: 0.35,

@@ -33,7 +33,16 @@ export class MicrophoneDecoder {
   private activeCount = 0;
   private inactiveCount = 0;
   private stable = false;
-  private startAt = 0;
+  private sampleTime = 0;
+  private stopped = false;
+  private watchdog?: number;
+  private checkInput = () => {
+    if (this.stopped) return;
+    this.onError(
+      "Microphone audio stopped. Return to Safari, check microphone access and tap Start again.",
+    );
+    void this.stop();
+  };
   constructor(settings: AudioSettings) {
     this.settings = settings;
     this.decoder = new TimingDecoder(
@@ -46,11 +55,14 @@ export class MicrophoneDecoder {
     );
     this.decoder.onEvent = (e) => this.onEvent(e);
   }
-  async start() {
+  async start(record = true) {
     if (!navigator.mediaDevices?.getUserMedia)
       throw Error("Microphone access requires HTTPS or localhost.");
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      // Safari needs resume() in the original tap handler, before permission UI.
+      const context = (this.context = new AudioContext());
+      const activation = context.resume().catch(() => undefined);
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: this.settings.deviceId
             ? { ideal: this.settings.deviceId }
@@ -61,8 +73,28 @@ export class MicrophoneDecoder {
         },
         video: false,
       });
-      this.context = new AudioContext();
-      await this.context.resume();
+      if (this.stopped) {
+        stream.getTracks().forEach((track) => track.stop());
+        throw Error("Microphone start cancelled.");
+      }
+      this.stream = stream;
+      stream.getAudioTracks()[0].onended = this.checkInput;
+      let timeout: number | undefined;
+      await Promise.race([
+        activation,
+        new Promise((resolve) => {
+          timeout = window.setTimeout(resolve, 3000);
+        }),
+      ]);
+      clearTimeout(timeout);
+      if (context.state !== "running")
+        throw Error(
+          "Safari paused audio. Tap Start again with this page open in Safari.",
+        );
+      if (!context.audioWorklet)
+        throw Error(
+          "AudioWorklet is unavailable. Open this site directly in an updated Safari.",
+        );
       await this.context.audioWorklet.addModule(
         import.meta.env.BASE_URL + "tone-worklet.js",
       );
@@ -80,37 +112,49 @@ export class MicrophoneDecoder {
       this.worklet.connect(this.silentOutput).connect(this.context.destination);
       this.worklet.port.onmessage = (e) => this.measure(e.data);
       this.decoder.reset();
-      this.startAt = performance.now();
+      this.watchdog = window.setTimeout(this.checkInput, 5000);
       this.chunks = [];
-      if (typeof MediaRecorder !== "undefined") {
-        const type = MediaRecorder.isTypeSupported("audio/webm")
-          ? "audio/webm"
-          : MediaRecorder.isTypeSupported("audio/mp4")
-            ? "audio/mp4"
-            : "";
-        this.recorder = new MediaRecorder(
-          this.stream,
-          type ? { mimeType: type } : undefined,
-        );
-        this.recorder.ondataavailable = (e) => {
-          if (e.data.size) this.chunks.push(e.data);
-        };
-        this.recorder.onstop = () => {
-          if (this.chunks.length)
-            this.onRecording(
-              new Blob(this.chunks, {
-                type: this.recorder?.mimeType || "audio/webm",
-              }),
-            );
-        };
-        this.recorder.start();
-      }
+      if (record && typeof MediaRecorder !== "undefined")
+        try {
+          const type = MediaRecorder.isTypeSupported("audio/webm")
+            ? "audio/webm"
+            : MediaRecorder.isTypeSupported("audio/mp4")
+              ? "audio/mp4"
+              : "";
+          this.recorder = new MediaRecorder(
+            this.stream,
+            type ? { mimeType: type } : undefined,
+          );
+          this.recorder.ondataavailable = (e) => {
+            if (e.data.size) this.chunks.push(e.data);
+          };
+          this.recorder.onstop = () => {
+            if (this.chunks.length)
+              this.onRecording(
+                new Blob(this.chunks, {
+                  type: this.recorder?.mimeType || "audio/webm",
+                }),
+              );
+          };
+          this.recorder.start();
+        } catch {
+          // Recording is optional. Keep the microphone graph running.
+          this.recorder = undefined;
+        }
     } catch (e) {
       await this.stop();
+      if (e instanceof DOMException && e.name === "NotAllowedError")
+        throw Error(
+          "Microphone blocked. In Safari open the page menu → Website Settings → Microphone → Allow, then retry.",
+        );
       throw e;
     }
   }
   private measure(data: Measurement) {
+    if (this.stopped) return;
+    this.sampleTime = data.at * 1000;
+    clearTimeout(this.watchdog);
+    this.watchdog = window.setTimeout(this.checkInput, 5000);
     this.onMeasure(data);
     if (data.active) {
       this.activeCount++;
@@ -143,7 +187,10 @@ export class MicrophoneDecoder {
     });
   }
   async stop() {
-    this.decoder.flush(performance.now() - this.startAt);
+    if (this.stopped) return;
+    this.stopped = true;
+    clearTimeout(this.watchdog);
+    this.decoder.flush(this.sampleTime);
     if (this.recorder?.state === "recording") this.recorder.stop();
     this.worklet?.disconnect();
     this.silentOutput?.disconnect();

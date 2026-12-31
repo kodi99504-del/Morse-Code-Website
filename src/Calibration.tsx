@@ -49,19 +49,32 @@ export default function Calibration({
       setTest((t) => t + e.value);
   };
   const start = async () => {
+    if (mic.current) return;
+    setAmbient([]);
+    setDots([]);
+    setDashes([]);
+    setFrequencies([]);
+    setTest("");
     setError("");
     try {
       const d = new MicrophoneDecoder({
         ...settings,
         sensitivity: Math.min(settings.sensitivity, 1.5),
-        noiseThreshold: 0.002,
+        autoFrequency: true,
+        noiseThreshold: 0.001,
       });
       d.onMeasure = handleMeasure;
       d.onEvent = handleEvent;
-      await d.start();
       mic.current = d;
+      d.onError = (message) => {
+        setError(message);
+        setStep(0);
+        mic.current = null;
+      };
+      await d.start(false);
       setStep(1);
     } catch (e) {
+      mic.current = null;
       setError(e instanceof Error ? e.message : String(e));
     }
   };
@@ -143,7 +156,17 @@ export default function Calibration({
           <button
             className="btn primary"
             disabled={dashes.length < 3}
-            onClick={() => setStep(4)}
+            onClick={() => {
+              mic.current?.decoder.reset();
+              mic.current?.update({
+                ...settings,
+                wpm,
+                frequency,
+                autoFrequency: false,
+                noiseThreshold: Math.max(0.001, noise * 2),
+              });
+              setStep(4);
+            }}
           >
             Next: send TEST
           </button>
