@@ -484,7 +484,9 @@ export default function Training({
     else if (item.kind !== "missing" && item.kind !== "correct") liveCombo = 0;
   }
   const quality = measure
-    ? measure.strength / Math.max(measure.noise, 0.001)
+    ? measure.active
+      ? measure.strength / Math.max(measure.noise, 0.0001)
+      : 0
     : 0;
   if (mode === "Receiving Practice")
     return (
@@ -719,8 +721,9 @@ export default function Training({
         seconds > 2 && (
           <div className="alert subtle">
             <AlertTriangle size={17} />
-            Weak signal. Move the microphone closer or adjust sensitivity in
-            Settings.
+            No steady tone yet. Move the trainer closer and enable Auto detect
+            frequency in Settings. On iPad, choose Standard mic mode in Control
+            Center if available.
           </div>
         )}
       <div className="controls">
