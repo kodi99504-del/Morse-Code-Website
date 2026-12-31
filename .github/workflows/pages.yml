@@ -45,3 +45,45 @@ jobs:
       - name: Publish website
         id: deployment
         uses: actions/deploy-pages@v4
+
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Verify live Morse Odyssey assets
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict')
+          const base = 'https://kodi99504-del.github.io/Morse-Code-Website/'
+          async function check(path, marker) {
+            const url = new URL(path, base)
+            assert(url.href.startsWith(base))
+            const response = await fetch(url, {signal: AbortSignal.timeout(15000)})
+            const text = await response.text()
+            assert(response.ok && text.includes(marker), url.href + ' HTTP ' + response.status)
+            console.log(response.status, url.href)
+            return text
+          }
+          async function verify() {
+            const html = await check('', '<title>Morse Odyssey</title>')
+            const js = html.match(/src="([^"]+\/assets\/[^"]+\.js)"/)
+            const css = html.match(/href="([^"]+\/assets\/[^"]+\.css)"/)
+            assert(js && css)
+            await check(js[1], 'tone-worklet.js')
+            await check(css[1], '.app-shell')
+            await check('tone-worklet.js', 'registerProcessor')
+            await check('manifest.webmanifest', 'Morse Odyssey')
+          }
+          async function retry() {
+            for (let i = 0; i < 6; i++) {
+              try { return await verify() }
+              catch (error) {
+                if (i === 5) throw error
+                console.warn(error.message)
+                await new Promise(resolve => setTimeout(resolve, 10000))
+              }
+            }
+          }
+          retry().catch(error => { console.error(error); process.exitCode = 1 })
+          NODE
