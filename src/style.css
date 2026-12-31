@@ -1384,7 +1384,26 @@ small {
   letter-spacing: 0.17em;
   margin-top: 7px;
 }
+.decode-caret {
+  display: inline-block;
+  width: 0.55em;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.12em;
+  border-radius: 2px;
+  border-bottom: 2px solid #7993ad;
+}
+.decode-caret.letter,
+.decode-caret.word {
+  border: 1px solid var(--cyan);
+  box-shadow: 0 0 6px var(--cyan);
+}
+.decode-caret.word {
+  background: var(--cyan);
+}
 .decoded-output {
+  white-space: pre-wrap;
+  word-spacing: 0.42em;
   margin-top: 7px;
   font-size: 0.87rem;
   font-weight: 700;

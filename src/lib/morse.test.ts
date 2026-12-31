@@ -79,3 +79,23 @@ it("keeps live feedback on the first matching letter", () => {
     "incorrect",
   ]);
 });
+
+it("inserts one space during a word pause and keeps letters together", () => {
+  const d = new TimingDecoder(20);
+  let text = "";
+  d.onEvent = (e) => {
+    if (e.kind === "character" || e.kind === "space") text += e.value;
+  };
+  for (const start of [10, 250, 1500]) {
+    d.feed(true, start);
+    d.feed(false, start + 60);
+    d.feed(false, start + 240);
+    if (start === 250) {
+      expect(text).toBe("EE");
+      d.feed(false, 730);
+      expect(text).toBe("EE ");
+      d.feed(false, 1400);
+    }
+  }
+  expect(text).toBe("EE E");
+});

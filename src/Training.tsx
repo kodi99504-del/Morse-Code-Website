@@ -647,7 +647,21 @@ export default function Training({
           <div>
             <span className="eyebrow">DECODED</span>
             <div className="decoded-output">
-              {show ? decoded || "Waiting for signal…" : "••••••"}
+              {!show ? (
+                "••••••"
+              ) : !decoded ? (
+                "Waiting for signal…"
+              ) : (
+                <>
+                  {live && cue === "letter" ? decoded.trimEnd() : decoded}
+                  {live && (
+                    <span
+                      aria-hidden="true"
+                      className={`decode-caret ${cue}`}
+                    />
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>
