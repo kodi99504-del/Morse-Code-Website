@@ -30,3 +30,19 @@ it("inserts the practice space even with only letter pauses", () => {
 it("preserves timed spaces in free transmission", () => {
   expect(send(null, 1500).trim()).toBe("E T E T");
 });
+
+it("advances from DOG to RUN only after G", () => {
+  let text = "";
+  const steps = [];
+  for (const value of "DOGRUN") {
+    for (const e of [
+      { kind: "character", value, at: 0 },
+      { kind: "space", value: " ", at: 1500 },
+    ] as const) {
+      for (const item of practiceEvents("DOG RUN", text.length, e))
+        text += item.value;
+    }
+    steps.push(text);
+  }
+  expect(steps).toEqual(["D", "DO", "DOG ", "DOG R", "DOG RU", "DOG RUN"]);
+});

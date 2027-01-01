@@ -69,6 +69,7 @@ it.each([
     [20, 687],
     [20, 700],
     [20, 750],
+    [20, 800],
     [25, 850],
     [27, 2000],
     [35, 1200],
@@ -82,15 +83,25 @@ it.each([
     };
     processor.port.postMessage = (m: any) => gate.feed(m, decoder);
     const message =
-      freq === 750
-        ? "E I T"
-        : freq === 700
-          ? "E I"
-          : wpm === 20
-            ? "R R L"
-            : "SOS";
+      freq === 800
+        ? "A A R M"
+        : freq === 750
+          ? "E I T"
+          : freq === 700
+            ? "E I"
+            : wpm === 20
+              ? "R R L"
+              : "SOS";
     const data = synthetic(message, wpm, freq, noise, sr, amplitude);
-    if (freq === 750) {
+    if (freq === 800) {
+      // First A has a delayed reflection after the dash. Second A has
+      // residual energy between the dit and dah. Keep real R and M intact.
+      for (let i = 0; i < data.length; i++) {
+        const ms = (i * 1000) / sr;
+        if ((ms >= 360 && ms < 420) || (ms >= 780 && ms < 840))
+          data[i] = amplitude * 0.47 * Math.sin((2 * Math.PI * freq * i) / sr);
+      }
+    } else if (freq === 750) {
       // A weak trailing tone extends the first dit past dash length and
       // bridges two separate dits. The final dash is intentional.
       for (let i = 0; i < data.length; i++) {
@@ -196,3 +207,29 @@ it.each([true, false])(
     expect(text.trim()).toBe("E R");
   },
 );
+
+it("keeps a slow A from becoming M when a weaker tail extends the dit", () => {
+  const gate = new ToneGate();
+  const decoder = new TimingDecoder(20);
+  let text = "";
+  decoder.onEvent = (e) => {
+    if (e.kind === "character") text += e.value;
+  };
+  // A slightly slower keyer with 80 ms dits and a 120 ms element gap.
+  for (let ms = 0; ms < 900; ms += 6) {
+    const strength =
+      ms < 80 ? 1 : ms < 150 ? 0.46 : ms < 200 ? 0 : ms < 440 ? 1 : 0;
+    gate.feed(
+      {
+        at: ms / 1000,
+        frequency: 700,
+        active: strength > 0,
+        strength,
+        quality: 1.4,
+        noise: 0,
+      },
+      decoder,
+    );
+  }
+  expect(text).toBe("A");
+});

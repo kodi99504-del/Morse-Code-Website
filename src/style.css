@@ -2451,3 +2451,17 @@ body::before {
 .monthly-card {
   margin-bottom: 17px;
 }
+.decoded-output {
+  letter-spacing: normal;
+}
+.decode-caret.inside-word {
+  width: 2px;
+  border: none;
+  background: var(--cyan);
+  box-shadow: none;
+}
+.word-next {
+  margin-left: 10px;
+  font-size: 0.75rem;
+  color: var(--cyan);
+}

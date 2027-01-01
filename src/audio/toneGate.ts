@@ -24,10 +24,11 @@ export class ToneGate {
     const samePitch = Math.abs(frame.frequency - this.pitch) <= 12;
     // Let room echoes decay below the re-key threshold. Allow gradual
     // volume changes without retuning during pauses.
+    // A fixed-volume keyer should return close to its previous peak
+    // between elements. Relax the threshold after a character pause.
+    const relativeFloor = this.down ? 0.54 : elapsed < 2.1 * unit ? 0.58 : 0.42;
     const minLevel =
-      this.level *
-      (this.down ? 0.35 : 0.42) *
-      Math.exp(-Math.max(0, elapsed - unit) / 850);
+      this.level * relativeFloor * Math.exp(-Math.max(0, elapsed - unit) / 850);
     const tone =
       frame.active && (!locked || (samePitch && frame.strength >= minLevel));
 

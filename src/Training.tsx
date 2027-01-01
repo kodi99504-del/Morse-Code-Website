@@ -169,6 +169,7 @@ export default function Training({
     }
   };
   const startListening = async (source = input) => {
+    timelineRef.current = [];
     setCue("letter");
     setError("");
     setDecoded("");
@@ -466,6 +467,10 @@ export default function Training({
     void finish();
   };
   const live = status === "listening";
+  const recentMarks = timelineRef.current
+    .slice(-32)
+    .filter((e) => e.kind === "symbol")
+    .slice(-8);
   const al = alignText(target, live ? decoded.trimEnd() : decoded, live),
     aligned = al.items.filter((x) => x.expected);
   const boundary = target[aligned.length] === " ";
@@ -653,6 +658,9 @@ export default function Training({
           </div>
           <div>
             <span className="eyebrow">DECODED</span>
+            {prompt !== null && live && decoded.endsWith(" ") && show && (
+              <span className="word-next">Next word</span>
+            )}
             <div className="decoded-output">
               {!show ? (
                 "••••••"
@@ -666,7 +674,7 @@ export default function Training({
                   {live && (
                     <span
                       aria-hidden="true"
-                      className={`decode-caret ${displayCue}`}
+                      className={`decode-caret ${displayCue} ${prompt !== null && !decoded.endsWith(" ") ? "inside-word" : ""}`}
                     />
                   )}
                 </>
@@ -882,6 +890,18 @@ export default function Training({
           </span>
           <span>
             Raw <b>{raw || "—"}</b>
+          </span>
+          <span style={{ gridColumn: "1 / -1" }}>
+            Last marks (ms){" "}
+            <b>
+              {recentMarks
+                .map(
+                  (e) =>
+                    (e.value === "." ? "dit " : "dah ") +
+                    Math.round(e.duration ?? 0),
+                )
+                .join(" · ") || "—"}
+            </b>
           </span>
           <span>
             Last gap{" "}
