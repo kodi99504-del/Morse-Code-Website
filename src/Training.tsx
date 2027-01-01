@@ -670,7 +670,7 @@ export default function Training({
         </div>
         <div className="signal-caption">
           {measure
-            ? `${Math.round(measure.frequency)} Hz · Signal ${Math.round(measure.strength * 1000)} · Noise ${Math.round(measure.noise * 1000)} · ${measure.active ? "Tone detected" : "Waiting for tone"}`
+            ? `${measure.lockedHz ? "Locked " + Math.round(measure.lockedHz) + " Hz" : settings.autoFrequency ? "Finding trainer pitch" : "Tuned to " + settings.frequency + " Hz"} · Signal ${measure.active ? Math.round(measure.strength * 1000) : 0} · Noise ${Math.round(measure.noise * 1000)} · ${measure.active ? "Tone detected" : "Waiting for tone"}`
             : "Microphone signal appears here"}
         </div>
       </div>
@@ -845,7 +845,13 @@ export default function Training({
         <summary>Decoder diagnostics</summary>
         <div className="diagnostic-grid">
           <span>
-            Frequency <b>{measure ? Math.round(measure.frequency) : "—"} Hz</b>
+            Frequency{" "}
+            <b>
+              {measure
+                ? Math.round(measure.lockedHz ?? measure.frequency)
+                : "—"}{" "}
+              Hz
+            </b>
           </span>
           <span>
             Signal <b>{measure?.strength.toFixed(3) || "—"}</b>

@@ -12,14 +12,18 @@ export class ToneGate {
   private lastCandidate = -Infinity;
   private evidence = 0;
 
+  get lockedHz() {
+    return this.pitch;
+  }
+
   feed(frame: Measurement, decoder: TimingDecoder) {
     const at = frame.at * 1000;
     const unit = 1200 / decoder.wpm;
     const elapsed = at - this.lastTone;
-    const locked = elapsed < Math.max(4000, 15 * unit);
-    const samePitch = Math.abs(frame.frequency - this.pitch) <= 25;
+    const locked = this.pitch !== 0;
+    const samePitch = Math.abs(frame.frequency - this.pitch) <= 12;
     // Let room echoes decay below the re-key threshold. Allow gradual
-    // volume changes and reacquire a different trainer after silence.
+    // volume changes without retuning during pauses.
     const minLevel =
       this.level *
       (this.down ? 0.08 : 0.22) *
@@ -41,7 +45,7 @@ export class ToneGate {
     } else {
       if (
         this.edge === undefined ||
-        (tone && Math.abs(frame.frequency - this.candidate) > 25)
+        (tone && Math.abs(frame.frequency - this.candidate) > 12)
       ) {
         this.edge = at;
         this.candidate = frame.frequency;
@@ -67,7 +71,7 @@ export class ToneGate {
       decoder.feed(tone, this.edge);
       this.edge = undefined;
       if (tone) {
-        this.pitch = this.candidate;
+        if (!locked) this.pitch = frame.frequency;
         this.level = frame.strength;
       }
     }

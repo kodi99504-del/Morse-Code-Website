@@ -144,3 +144,38 @@ it.each(["broadband", "harmonics"])(
     expect(active).toBe(0);
   },
 );
+
+it.each([true, false])(
+  "holds one pitch through long pauses (automatic %s)",
+  (auto) => {
+    const sr = 8000;
+    const gate = new ToneGate();
+    const decoder = new TimingDecoder(20);
+    let text = "";
+    decoder.onEvent = (e) => {
+      if (e.kind === "character" || e.kind === "space") text += e.value;
+    };
+    let processor: any;
+    runInNewContext(readFileSync("public/tone-worklet.js", "utf8"), {
+      sampleRate: sr,
+      Math,
+      AudioWorkletProcessor: class {
+        port = { postMessage: (frame: any) => gate.feed(frame, decoder) };
+      },
+      registerProcessor: (_: string, P: any) => {
+        processor = new P();
+      },
+    });
+    processor.port.onmessage({ data: { auto, frequency: 700 } });
+    const play = (samples: number[]) => {
+      for (let i = 0; i < samples.length; i += 128)
+        processor.process([[Float32Array.from(samples.slice(i, i + 128))]]);
+    };
+    if (!auto) play(synthetic("T", 20, 720, 0.001));
+    play(synthetic("E", 20, 700, 0.001));
+    play(Array(5 * sr).fill(0));
+    for (const f of [720, 740, 760, 1000]) play(synthetic("T", 20, f, 0.001));
+    play(synthetic("R", 20, 700, 0.001));
+    expect(text.trim()).toBe("E R");
+  },
+);

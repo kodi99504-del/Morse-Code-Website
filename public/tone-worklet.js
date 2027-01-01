@@ -34,6 +34,10 @@ class ToneProcessor extends AudioWorkletProcessor {
     if (!input) return true;
     for (let i = 0; i < input.length; i++) this.buffer.push(input[i]);
     const size = Math.round(sampleRate * 0.012);
+    this.window ??= Float32Array.from(
+      { length: size },
+      (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1)),
+    );
     while (this.buffer.length >= size) {
       const frame = this.buffer.slice(0, size);
       const hop = Math.round(size / 2);
@@ -56,12 +60,25 @@ class ToneProcessor extends AudioWorkletProcessor {
       // A sinusoid has peak/RMS near sqrt(2). Speech usually spreads its
       // energy across harmonics or moves between bins during a mark.
       const quality = peak / Math.max(rms, 0.00001);
-      const steady = Math.abs(best - this.lastPitch) <= 25;
+      // Interpolate the Hann-windowed peak. A single Goertzel bin also
+      // responds to nearby pitches, even when tuning manually.
+      if (quality >= 1.22) {
+        const weighted = frame.map((x, i) => x * this.window[i]);
+        const left = this.goertzel(weighted, best - 25);
+        const center = this.goertzel(weighted, best);
+        const right = this.goertzel(weighted, best + 25);
+        const curvature = 2 * center - left - right;
+        if (curvature > 0) best += (12.5 * (right - left)) / curvature;
+      }
+      const steady = Math.abs(best - this.lastPitch) <= 12;
       const tonal = quality >= 1.22;
       const floor = Math.max(this.noise, this.threshold);
       // Give a clean carrier additional gain without amplifying broadband noise.
       const gain = 8;
-      const candidate = tonal && peak * gain > floor * this.sensitivity;
+      const candidate =
+        (this.auto || Math.abs(best - this.frequency) <= 12) &&
+        tonal &&
+        peak * gain > floor * this.sensitivity;
       const active = candidate && steady;
       this.lastPitch = candidate ? best : 0;
       // Don't train the noise estimator on the carrier or loud speech peaks.

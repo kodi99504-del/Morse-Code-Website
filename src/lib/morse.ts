@@ -70,6 +70,7 @@ export type Measurement = {
   noise: number;
   active: boolean;
   quality: number;
+  lockedHz?: number;
   waveform?: number[];
 };
 export type KeyCue = "sending" | "waiting" | "letter" | "word";

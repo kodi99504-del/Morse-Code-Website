@@ -155,7 +155,16 @@ export class MicrophoneDecoder {
     clearTimeout(this.watchdog);
     this.watchdog = window.setTimeout(this.checkInput, 5000);
     const active = this.gate.feed(data, this.decoder);
-    this.onMeasure({ ...data, active });
+    const accepted =
+      active &&
+      data.active &&
+      Math.abs(data.frequency - this.gate.lockedHz) <= 12;
+    this.onMeasure({
+      ...data,
+      active: accepted,
+      lockedHz: this.gate.lockedHz || undefined,
+      waveform: accepted ? data.waveform : undefined,
+    });
   }
   update(settings: AudioSettings) {
     if (
