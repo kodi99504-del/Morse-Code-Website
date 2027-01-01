@@ -1,3 +1,4 @@
+import { ToneGate } from "./toneGate";
 import {
   TimingDecoder,
   type Measurement,
@@ -30,9 +31,7 @@ export class MicrophoneDecoder {
   onMeasure: (m: Measurement) => void = () => {};
   onRecording: (b: Blob) => void = () => {};
   onError: (s: string) => void = () => {};
-  private activeCount = 0;
-  private inactiveCount = 0;
-  private stable = false;
+  private gate = new ToneGate();
   private sampleTime = 0;
   private stopped = false;
   private watchdog?: number;
@@ -155,23 +154,15 @@ export class MicrophoneDecoder {
     this.sampleTime = data.at * 1000;
     clearTimeout(this.watchdog);
     this.watchdog = window.setTimeout(this.checkInput, 5000);
-    this.onMeasure(data);
-    if (data.active) {
-      this.activeCount++;
-      this.inactiveCount = 0;
-    } else {
-      this.inactiveCount++;
-      this.activeCount = 0;
-    }
-    if (!this.stable && this.activeCount >= 2) {
-      this.stable = true;
-      this.decoder.feed(true, data.at * 1000);
-    } else if (this.stable && this.inactiveCount >= 2) {
-      this.stable = false;
-      this.decoder.feed(false, data.at * 1000);
-    } else this.decoder.feed(this.stable, data.at * 1000);
+    const active = this.gate.feed(data, this.decoder);
+    this.onMeasure({ ...data, active });
   }
   update(settings: AudioSettings) {
+    if (
+      settings.frequency !== this.settings.frequency ||
+      settings.autoFrequency !== this.settings.autoFrequency
+    )
+      this.gate = new ToneGate();
     this.settings = settings;
     this.decoder.wpm = settings.wpm;
     this.decoder.autoWpm = settings.autoWpm;

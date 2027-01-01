@@ -641,7 +641,7 @@ export default function Training({
           <div>
             <span className="eyebrow">RAW MORSE</span>
             <div className="morse-output">
-              {raw ? raw.replaceAll(".", "·").replaceAll("-", "━") : "· · ·"}
+              {raw ? raw.replaceAll(".", "·").replaceAll("-", "━") : "Waiting…"}
             </div>
           </div>
           <div>

@@ -1,3 +1,4 @@
+import { ToneGate } from "./toneGate";
 import { it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -64,40 +65,47 @@ it.each([
   for (const [wpm, freq] of [
     [15, 650],
     [20, 200],
+    [20, 687],
+    [20, 700],
     [25, 850],
     [27, 2000],
     [35, 1200],
   ]) {
     const processor = new Processor(),
       decoder = new TimingDecoder(wpm);
-    let actual = "",
-      activeCount = 0,
-      inactiveCount = 0,
-      stable = false;
+    const gate = new ToneGate();
+    let actual = "";
     decoder.onEvent = (e) => {
       if (e.kind === "character" || e.kind === "space") actual += e.value;
     };
-    processor.port.postMessage = (m: any) => {
-      if (m.active) {
-        activeCount++;
-        inactiveCount = 0;
-      } else {
-        inactiveCount++;
-        activeCount = 0;
+    processor.port.postMessage = (m: any) => gate.feed(m, decoder);
+    const message = freq === 700 ? "E I" : wpm === 20 ? "R R L" : "SOS";
+    const data = synthetic(message, wpm, freq, noise, sr, amplitude);
+    if (freq === 700) {
+      // One broken dit with a delayed echo, then two intentional dits.
+      for (let i = 0; i < data.length; i++) {
+        const ms = (i * 1000) / sr;
+        if (ms >= 25 && ms < 35) data[i] = 0;
+        if (ms >= 120 && ms < 180)
+          data[i] = amplitude * 0.16 * Math.sin((2 * Math.PI * freq * i) / sr);
       }
-      if (!stable && activeCount >= 2) {
-        stable = true;
-        decoder.feed(true, m.at * 1000);
-      } else if (stable && inactiveCount >= 2) {
-        stable = false;
-        decoder.feed(false, m.at * 1000);
-      } else decoder.feed(stable, m.at * 1000);
-    };
-    const data = synthetic("SOS", wpm, freq, noise, sr, amplitude);
+    } else if (wpm === 20) {
+      for (let i = 0; i < data.length; i++) {
+        const ms = (i * 1000) / sr;
+        // Brief loss inside the dash, a false dit, an echo and unrelated pitch.
+        if (ms >= 198 && ms < 210) data[i] = 0;
+        if (ms >= 480 && ms < 510)
+          data[i] = amplitude * Math.sin((2 * Math.PI * freq * i) / sr);
+        if (ms >= 540 && ms < 594)
+          data[i] = amplitude * 0.14 * Math.sin((2 * Math.PI * freq * i) / sr);
+        if (ms >= 610 && ms < 770)
+          data[i] = 0.1 * Math.sin((2 * Math.PI * 990 * i) / sr);
+      }
+    }
     for (let i = 0; i < data.length; i += 128)
       processor.process([[Float32Array.from(data.slice(i, i + 128))]]);
     decoder.flush((data.length * 1000) / sr);
-    expect(actual.trim()).toBe("SOS");
+    expect(actual.trim(), String(wpm)).toBe(message);
   }
 });
 it.each(["broadband", "harmonics"])(

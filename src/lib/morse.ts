@@ -184,7 +184,7 @@ export class TimingDecoder {
       this.onEvent({
         kind: "gap",
         value:
-          gap >= dot * 5 * spacing
+          gap >= dot * 5 * spacing * this.wordSpacing
             ? "word"
             : gap >= dot * 2 * spacing
               ? "character"
@@ -200,7 +200,7 @@ export class TimingDecoder {
     if (
       !this.pending &&
       !this.emittedSpace &&
-      gap >= dot * (5.3 + this.tolerance) * spacing * this.wordSpacing
+      gap >= dot * 5 * spacing * this.wordSpacing
     ) {
       this.emittedSpace = true;
       this.onEvent({ kind: "space", value: " ", at, duration: gap });
