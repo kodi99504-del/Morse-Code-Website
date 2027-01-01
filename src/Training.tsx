@@ -1,3 +1,4 @@
+import { practiceEvents, practiceCue } from "./lib/practice";
 import { useEffect, useRef, useState } from "react";
 import {
   Mic,
@@ -136,7 +137,12 @@ export default function Training({
       if (timer.current) clearInterval(timer.current);
     };
   }, [status, mode]);
+  const prompt = mode === "Free Transmission" ? null : target;
   const event = (e: DecodeEvent) => {
+    for (const item of practiceEvents(prompt, decodedRef.current.length, e))
+      appendEvent(item);
+  };
+  const appendEvent = (e: DecodeEvent) => {
     timelineRef.current.push({
       at: e.at,
       kind: e.kind,
@@ -295,8 +301,7 @@ export default function Training({
         Math.round(
           100 -
             Math.abs(
-              (actual.match(/ /g) || []).length -
-                (target.match(/ /g) || []).length,
+              wordGaps.length - (scoredTarget.trim().match(/ /g) || []).length,
             ) *
               20 -
             wordGapDeviation * 100,
@@ -465,7 +470,9 @@ export default function Training({
     aligned = al.items.filter((x) => x.expected);
   const boundary = target[aligned.length] === " ";
   const nextIndex = boundary ? aligned.length + 1 : aligned.length;
-  const ready = live && (cue === "word" || (!boundary && cue === "letter"));
+  const displayCue = prompt === null ? cue : practiceCue(cue, decoded);
+  const ready =
+    live && (displayCue === "word" || (!boundary && displayCue === "letter"));
   const wordReady = ready && boundary;
   useEffect(() => {
     targetRef.current
@@ -653,11 +660,13 @@ export default function Training({
                 "Waiting for signal…"
               ) : (
                 <>
-                  {live && cue === "letter" ? decoded.trimEnd() : decoded}
+                  {live && displayCue === "letter"
+                    ? decoded.trimEnd()
+                    : decoded}
                   {live && (
                     <span
                       aria-hidden="true"
-                      className={`decode-caret ${cue}`}
+                      className={`decode-caret ${displayCue}`}
                     />
                   )}
                 </>

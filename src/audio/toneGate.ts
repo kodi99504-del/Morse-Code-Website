@@ -26,7 +26,7 @@ export class ToneGate {
     // volume changes without retuning during pauses.
     const minLevel =
       this.level *
-      (this.down ? 0.08 : 0.22) *
+      (this.down ? 0.35 : 0.42) *
       Math.exp(-Math.max(0, elapsed - unit) / 850);
     const tone =
       frame.active && (!locked || (samePitch && frame.strength >= minLevel));
@@ -77,7 +77,7 @@ export class ToneGate {
     }
     if (tone) {
       this.lastTone = at;
-      this.level = Math.max(this.level * 0.985, frame.strength);
+      this.level = Math.max(this.level * 0.997, frame.strength);
     }
     decoder.feed(this.down, at);
     return this.down;

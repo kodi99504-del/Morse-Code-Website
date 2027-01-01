@@ -45,6 +45,7 @@ it.each([
   [8000, 0.11, 0.001],
   [44100, 0.001, 0.0002],
   [48000, 0.0008, 0.0002],
+  [48000, 0.1, 0.0002],
 ])("decodes noisy tones at %i Hz sample rate", (sr, amplitude, noise) => {
   const code = readFileSync("public/tone-worklet.js", "utf8");
   let Processor: any;
@@ -67,6 +68,7 @@ it.each([
     [20, 200],
     [20, 687],
     [20, 700],
+    [20, 750],
     [25, 850],
     [27, 2000],
     [35, 1200],
@@ -79,9 +81,24 @@ it.each([
       if (e.kind === "character" || e.kind === "space") actual += e.value;
     };
     processor.port.postMessage = (m: any) => gate.feed(m, decoder);
-    const message = freq === 700 ? "E I" : wpm === 20 ? "R R L" : "SOS";
+    const message =
+      freq === 750
+        ? "E I T"
+        : freq === 700
+          ? "E I"
+          : wpm === 20
+            ? "R R L"
+            : "SOS";
     const data = synthetic(message, wpm, freq, noise, sr, amplitude);
-    if (freq === 700) {
+    if (freq === 750) {
+      // A weak trailing tone extends the first dit past dash length and
+      // bridges two separate dits. The final dash is intentional.
+      for (let i = 0; i < data.length; i++) {
+        const ms = (i * 1000) / sr;
+        if ((ms >= 60 && ms < 162) || (ms >= 540 && ms < 600))
+          data[i] = amplitude * 0.24 * Math.sin((2 * Math.PI * freq * i) / sr);
+      }
+    } else if (freq === 700) {
       // One broken dit with a delayed echo, then two intentional dits.
       for (let i = 0; i < data.length; i++) {
         const ms = (i * 1000) / sr;
